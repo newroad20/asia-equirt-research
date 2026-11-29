@@ -489,3 +489,21 @@ def test_journal_own_theses_win_before_the_first_trade(tmp_path, monkeypatch):
     jr.new_thesis("AAA.KS", "Alpha", folder=tmp_path / "theses")
     trades, theses, is_example = jr.sources()
     assert not is_example and theses == tmp_path / "theses" and not trades.exists()
+
+
+def test_risk_manager_filters_bad_ids_and_uncheckable_kill_criteria(tmp_path):
+    from research import journal as jr
+    d = _debate()
+    with pytest.raises(ValueError):
+        d.risk()  # judge first
+    d.bull("pitch [GM_FY2026]")
+    d.judge()
+    rv = d.risk()
+    assert [x["evidence_ids"] for x in rv["risks"]] == [["GM_FY2026"]]
+    assert [c.get("metric") for c in rv["kill_criteria"]] == ["FCF_M", None]  # PRICE is not a journal metric
+    assert len(rv["rejected"]) == 2 and "리스크 관리자" in d.to_markdown()
+    deb = tmp_path / "deb.json"
+    deb.write_text(json.dumps({"view_after": "v", "judgement": d.judgement, "risk": rv}, ensure_ascii=False))
+    p = jr.new_thesis("AAA.KS", "Alpha", debate_json=deb, folder=tmp_path / "theses")
+    th = jr.load_theses(tmp_path / "theses")["AAA.KS"]  # draft passes the journal's own validation
+    assert th["kill_criteria"] == rv["kill_criteria"] and p.exists()

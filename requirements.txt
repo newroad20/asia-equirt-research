@@ -9,3 +9,4 @@ certifi
 jupyter
 nbformat
 pytest
+httpx

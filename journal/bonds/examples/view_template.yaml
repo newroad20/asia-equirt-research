@@ -1,0 +1,20 @@
+# 매크로 콜: 이벤트 전에 쓰고(made), check_on 이후 python -m research.bonds가 ECOS 실제 값으로 채점한다.
+# 이 파일을 journal/bonds/views/2027-01_금통위.yaml 같은 이름으로 복사해서 쓴다.
+# series: BASE, CD91, KTB3, KTB10, AA3, BBB3 (금리 %) 또는 AA_SPREAD, BBB_SPREAD, SLOPE_10_3, KTB3_BASE (bp)
+# direction: up / down / flat (flat = band_bp 이내, 기본 5bp)
+event: 2027년 1월 금통위
+made: 2026-11-29          # 예상을 적은 날
+check_on: 2027-01-31      # 채점할 날 (금통위 날짜를 확인해서 그 뒤로)
+calls:
+  - series: BASE
+    direction: flat
+    why: (내 말로) 왜 동결/인상이라고 보나: 물가, 성장, 환율, 가계부채, 연준
+  - series: KTB3
+    direction: up
+    why: (내 말로) 국고 3년은 이미 무엇을 반영했나
+  - series: AA_SPREAD
+    direction: flat
+    why: (내 말로) 연초 기관 자금 집행(연초효과)과 발행 물량
+  - series: SLOPE_10_3
+    direction: down
+    why: (내 말로) 인상기에 커브가 눌리는(플래트닝) 이유

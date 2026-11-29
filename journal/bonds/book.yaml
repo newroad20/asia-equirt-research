@@ -1,0 +1,41 @@
+# 모의 크레딧 북 (실제 매수 없음). 금리는 편입일의 등급 커브(ECOS 회사채 3년 AA- / BBB-)로 자동 계산.
+# entry_yield를 적으면 그 값을 쓰고, 이후에는 커브 변동만큼 움직인다(커브 대비 스프레드 고정).
+# face_eok: 액면(억 원). kill: 팔 조건. metric은 AA_SPREAD / BBB_SPREAD / SLOPE_10_3 / KTB3_BASE (bp), 또는 text.
+# 아래 세 줄은 (예시)다. 실제 관심 있는 발행사·만기·쿠폰으로 바꿔 쓰고, why는 내 말로.
+positions:
+  - id: ex-aa-3y
+    issuer: (예시) AA- 회사채 3년
+    rating: AA-
+    curve: AA-
+    maturity: 2029-11-27
+    coupon: 4.38
+    entry_date: 2026-11-27
+    face_eok: 100
+    why: (예시) 11월 금통위 인상 직후 국고 3년이 기준금리 위 40bp대로 인상을 상당 부분 반영. AA- 스프레드는 60bp 후반으로 크게 벌어지지 않아 캐리 확보.
+    kill:
+      - {metric: AA_SPREAD, above: 90, why: "우량 크레딧까지 스프레드가 90bp를 넘으면 시장 전반 신용경색 신호"}
+      - {metric: KTB3_BASE, below: 0, why: "국고 3년이 기준금리 아래로 내려가면 인하 기대 전환, 듀레이션 전략을 다시 짠다"}
+  - id: ex-aa-1y
+    issuer: (예시) AA- 회사채 1.5년 (짧은 만기)
+    rating: AA-
+    curve: AA-
+    maturity: 2028-05-27
+    coupon: 4.20
+    entry_date: 2026-11-27
+    entry_yield: 4.20
+    face_eok: 100
+    why: (예시) 추가 인상(위원 중간값 3.50%) 가능성에 대비해 듀레이션을 짧게 둔 부분.
+    kill:
+      - {text: "다음 금통위에서 인상 사이클 종료 신호가 나오면 짧은 만기를 줄이고 듀레이션을 늘린다"}
+  - id: ex-bbb-2y
+    issuer: (예시) BBB- 회사채 2년
+    rating: BBB-
+    curve: BBB-
+    maturity: 2028-11-27
+    coupon: 9.90
+    entry_date: 2026-11-27
+    face_eok: 20
+    why: (예시) 하이일드 캐리. 금리 인상기에 비우량 차환 부담이 커지므로 비중을 작게 둔다.
+    kill:
+      - {metric: BBB_SPREAD, above: 700, why: "비우량 스프레드 급등 = 차환 위험 현실화"}
+      - {text: "발행사 등급 하향 또는 부정적 검토 등록"}

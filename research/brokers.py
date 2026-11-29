@@ -164,6 +164,8 @@ class KIS:
         for _ in range(200):  # page limit: a runaway loop must end
             headers = {"content-type": "application/json; charset=utf-8", "authorization": f"Bearer {self.token()}",
                        "appkey": self.key, "appsecret": self.secret, "tr_id": tr_id, "custtype": "P", "tr_cont": cont}
+            # shortcut: fixed pause before every call (not just between pages); new keys get a low per-second cap
+            time.sleep(1.1)
             r = self.http.get(f"{self.host}{path}", headers=headers, params={**params, **keys})
             d = r.json() if r.content else {}
             if r.status_code != 200 or d.get("rt_cd") != "0":
@@ -172,7 +174,6 @@ class KIS:
             if r.headers.get("tr_cont") not in ("M", "F"):
                 return rows
             cont, keys = "N", {fk: d.get(fk.lower(), ""), nk: d.get(nk.lower(), "")}
-            time.sleep(0.5 if self.env == "demo" else 0.1)
         raise BrokerError(f"KIS {tr_id}: too many pages")
 
     def domestic(self, start: date, end: date) -> list[dict]:

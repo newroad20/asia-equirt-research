@@ -13,3 +13,4 @@ data/
 journal/*.csv
 journal/~$*
 !journal/examples/*.csv
+site/

@@ -148,17 +148,19 @@ def new_thesis(ticker: str, company: str, playbook: str = "generic", debate_json
     if path.exists():
         raise FileExistsError(f"{path} already exists; edit it instead.")
     thesis, questions, debate = "(내 문장으로: 시장이 무엇을 놓치고 있고, 무엇이 그 간극을 메우나)", [], None
+    kill = [{"metric": "GM", "below": 0, "why": "(예시) 이 지표가 이 선을 넘으면 논거가 틀린 것"},
+            {"text": "(예시) 숫자로 못 재는 조건: 핵심 고객 계약 해지 등"}]
     if debate_json:
         import json
         d = json.loads(Path(debate_json).read_text(encoding="utf-8"))
         thesis = d.get("view_after") or thesis
         questions = [u.get("question", "") for u in (d.get("judgement") or {}).get("unresolved") or []]
         debate = Path(debate_json).with_suffix(".md").name
+        kill = (d.get("risk") or {}).get("kill_criteria") or kill  # risk manager's draft, already shape-checked
     doc = {
         "ticker": ticker, "company": company, "playbook": playbook, "status": "watching",
         "opened": date.today().isoformat(), "debate": debate, "thesis": thesis,
-        "kill_criteria": [{"metric": "GM", "below": 0, "why": "(예시) 이 지표가 이 선을 넘으면 논거가 틀린 것"},
-                          {"text": "(예시) 숫자로 못 재는 조건: 핵심 고객 계약 해지 등"}],
+        "kill_criteria": kill,
         "open_questions": questions, "reviews": [],
     }
     folder.mkdir(parents=True, exist_ok=True)

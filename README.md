@@ -21,12 +21,12 @@ run.py 공시 원문 → 인용 검증된 팩트(F1…) ┤
 |---|---|---|
 | [playbooks/](playbooks/) | `generic.yaml`(업종 공통) + `neocloud.yaml`·`semiconductor.yaml`(`extends: generic`). 지표 목록, 경고 규칙, BEAR가 파고들 섹터 특유의 함정, 시황 종목군 | 불러올 때 지표·규칙 유형·id 중복을 검사 |
 | [notebooks/01_fundamentals.ipynb](notebooks/01_fundamentals.ipynb) | 연간 재무제표 수집(yfinance) → 지표 → 차트 → 플레이북 규칙으로 질문 생성 → 비교 기업 표 | 지표마다 근거 id(`GM_FY2026` 등), 중복 시 오류 |
-| [notebooks/02_debate.ipynb](notebooks/02_debate.ipynb) | 내가 BULL, AI가 BEAR PM으로 토론 → 독립 심판이 채점 → 논증 지도(Mermaid) → 토론 전후 관점 저장. 예시: [docs/examples/3778_debate_dryrun.md](docs/examples/3778_debate_dryrun.md) | 근거 id가 없거나 틀린 반박·판정은 자동으로 걸러냄. 내가 인용한 id도 검사. 01의 🔴 경고 중 토론에서 다루지 않은 것은 '풀리지 않은 질문'에 자동 추가 |
+| [notebooks/02_debate.ipynb](notebooks/02_debate.ipynb) | 내가 BULL, AI가 BEAR PM으로 토론 → 독립 심판이 채점 → 리스크 관리자가 리스크·틀리면 팔 조건 초안 → 논증 지도(Mermaid) → 토론 전후 관점 저장. 예시: [docs/examples/3778_debate_dryrun.md](docs/examples/3778_debate_dryrun.md) | 근거 id가 없거나 틀린 반박·판정은 자동으로 걸러냄. 내가 인용한 id도 검사. 01의 🔴 경고 중 토론에서 다루지 않은 것은 '풀리지 않은 질문'에 자동 추가. 리스크 관리자의 팔 조건은 저널이 확인할 수 있는 형태만 남김 |
 | [notebooks/03_market.ipynb](notebooks/03_market.ipynb) | 밸류체인 역할별 주가 성과(자국 지수 대비), 1년 주가 흐름, 밸류에이션, 최근 헤드라인 | 이상한 밸류에이션 값(PER 100배 초과·음수)에 확인 표시 |
 | [notebooks/04_journal.ipynb](notebooks/04_journal.ipynb) | 종목별 논거 파일(`journal/theses/*.yaml`)과 매매 기록(`journal/trades.csv`, 로컬 전용)으로 회차별 수익률·같은 기간 지수 대비·비중 계산 → 공개 리포트 [docs/portfolio.md](docs/portfolio.md)(%만) + 비공개 리포트(`outputs/`, 금액 포함). 예시: [docs/portfolio_example.md](docs/portfolio_example.md) | 틀리면 팔 조건을 최신 재무 지표로 자동 판정(🔴/🟢). 논거 없이 산 종목, 매매 기록과 어긋난 상태 표시. 매도 수량 초과 등 잘못된 기록은 오류. 공개 리포트에 수량·단가·금액이 안 나가는지 테스트로 확인 |
 | [run.py](run.py) | 공시·실적발표 원문(.txt) → 팩트 추출 → 논거 초안 → 회의적 검토 | 인용문이 원문에 실제로 있는지 확인. 02에서 `F1`, `F2` … 근거로 재사용 |
 | [research/](research/) | 공용 모듈: financials, playbook, market, debate, journal, brokers, llm, net | |
-| [prompts/](prompts/) | 01~03 run.py, 04 BEAR PM, 05 심판 | |
+| [prompts/](prompts/) | 01~03 run.py, 04 BEAR PM, 05 심판, 06 리스크 관리자 | |
 | [tests/](tests/) | 회귀 테스트 (`python -m pytest tests -q`), 네트워크 없이 실행 | |
 | [tools/build_notebooks.py](tools/build_notebooks.py) | 노트북 세 개를 코드로 생성 | |
 
@@ -55,7 +55,25 @@ jupyter lab notebooks/      # 01 → 02 순서, 03은 아무 때나, 04는 매�
 
 `journal/` 아래 csv는 예시를 빼고 git에 올라가지 않습니다.
 
-**증권사에서 자동으로 가져오기** (조회 전용): `.env`에 키를 넣고 `python -m research.brokers 2024-01-01`. 한국투자증권(국내 + 일본·홍콩·중국·미국)과 키움증권(국내)을 지원합니다. 주문 기능은 코드에서 호출할 수 없게 막혀 있고, 다시 실행해도 중복되지 않으며 손으로 적은 줄은 유지됩니다. 키 이름은 04 노트북 0번 셀 참고. [research/brokers.py](research/brokers.py) 논거 파일은 공개되므로 금액을 쓰지 마세요.
+**증권사에서 자동으로 가져오기** (조회 전용): `.env`에 키를 넣고 `python -m research.brokers 2024-01-01`. 한국투자증권(국내 + 일본·홍콩·중국·미국)과 키움증권(국내)을 지원합니다. 이 모듈에서는 주문을 보낼 수 없고, 다시 실행해도 중복되지 않으며 손으로 적은 줄은 유지됩니다. 키 이름은 04 노트북 0번 셀 참고. [research/brokers.py](research/brokers.py) 논거 파일은 공개되므로 금액을 쓰지 마세요.
+
+**주문 보내기** (국내 주식, 지정가만): `python -m research.orders kis buy 000660 1 200000 --reason "왜 사는지"` (`kis` 또는 `kiwoom`, `buy` 또는 `sell`, 종목코드, 수량, 가격 순서, 이유는 필수). 보내기 전에 `yes`를 입력해야 나갑니다. 체결 결과는 위 동기화로 `trades.csv`에 들어옵니다. 안전장치는 이렇습니다.
+- 한 번에 `ORDER_MAX_KRW`(기본 100만 원)를 넘는 주문은 거부합니다.
+- 실계좌는 `KIS_ENV`/`KIWOOM_ENV=real`에 더해 `ORDER_ALLOW_REAL=1`이 있어야 주문이 나갑니다. 처음에는 `demo`(모의투자)로 확인하세요.
+- 매수는 `journal/theses/<ticker>.yaml` 논거 파일이 있어야 나갑니다.
+- 보낸 주문은 이유와 함께 `data/orders.jsonl`에 기록됩니다(로컬).
+
+**웹 대시보드**: `python tools/export_dashboard.py`가 보유 종목·팔 조건·리스크·주문을 `outputs/dashboard/*.csv`로 내보냅니다(로컬). 이 파일을 비공개 claude.ai 대시보드에 올려서 봅니다.
+
+**공개 포트폴리오 사이트** (%·논거만, 수량·가격·금액 없음): `python tools/build_site.py` → `site/index.html`. `gh-pages` 브랜치에 올리면 https://newroad20.github.io/asia-equirt-research/ 에 반영됩니다. 노출 규칙은 `tests/test_site.py`가 확인합니다.
+[research/orders.py](research/orders.py)
+
+### 채권: 모의 크레딧 북과 매크로 연습 (실제 매수 없음)
+펀드매니저처럼 회사채 북을 굴려 보고, 이벤트(금통위 등) 전에 적은 매크로 예상을 실제 금리로 채점하는 연습용입니다. [research/bonds.py](research/bonds.py)
+- 데이터: 한국은행 ECOS 시장금리(국고 3·10년, 회사채 3년 AA-·BBB-, CD, 기준금리). `.env`에 `ECOS_API_KEY` (무료 발급: https://ecos.bok.or.kr/api/)
+- `journal/bonds/book.yaml`: 모의 포지션(발행사, 등급 커브, 만기, 쿠폰, 액면 억, 편입 이유, 팔 조건). 등급 커브 변동으로 평가하고 듀레이션·DV01·캐리를 계산합니다.
+- `journal/bonds/views/*.yaml`: 이벤트 전에 쓴 방향 예상(up/down/flat). 채점일이 지나면 자동 채점. 양식은 `journal/bonds/examples/view_template.yaml`
+- 실행: `python -m research.bonds`
 
 ### 공시 원문 파이프라인
 ```bash

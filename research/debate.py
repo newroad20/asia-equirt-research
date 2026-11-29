@@ -5,12 +5,16 @@ Code-side checks (the model's word is not trusted):
   - evidence ids YOU cite in [brackets] are checked too, so you see when you cite something that isn't there
   - the judge's evidence ids are checked the same way
   - red-flag questions from the playbook that nobody addressed are added to the judge's "unresolved" list
+  - the risk manager's risks need known evidence ids, and its metric kill criteria need a journal metric
+    with exactly one numeric threshold; anything else is moved to "rejected"
 """
 import json
+import math
 import re
 from datetime import datetime
 from pathlib import Path
 
+from . import financials as fin
 from .llm import ROOT, chat, has_credentials, load_prompt, parse_json
 
 ID_IN_TEXT = re.compile(r"\[([A-Za-z0-9_\-]+)\]")
@@ -43,12 +47,16 @@ class Debate:
         self.rounds: list[dict] = []     # {"bull": str, "bull_bad_ids": [...], "bear": {...}, "rejected": [...]}
         self._messages: list[dict] = []  # raw conversation sent to the model
         self.judgement: dict | None = None
+        self.risk_review: dict | None = None
         ev_text = "\n".join(f"[{k}] {v}" for k, v in self.evidence.items())
         q_text = "\n".join(f"- ({q['level']}) [{q['evidence_id']}] {q['question']}" for q in self.questions) or "- (none)"
         self._bear_system = load_prompt("04_bear_pm.md").format(company=company, evidence=ev_text, language=language,
                                                                 bear_notes=bear_notes, questions=q_text)
         self._judge_system = load_prompt("05_judge.md").format(company=company, evidence=ev_text, language=language,
                                                                questions=q_text)
+        m_text = "\n".join(f"- {k}: {v[0]} ({v[1]})" for k, v in fin.METRICS.items())
+        self._risk_system = load_prompt("06_risk.md").format(company=company, evidence=ev_text, language=language,
+                                                             metrics=m_text)
 
     # ----- model calls (real or offline fake) -----
     def _call(self, system: str, messages: list[dict]) -> str:
@@ -60,6 +68,14 @@ class Debate:
     def _fake(self, system: str) -> str:
         ids = list(self.evidence)
         pick = [i for i in ids if i.startswith(("FCF_M", "CAPEX_REV", "GM", "PPE_TURN"))][-3:] or ids[:3]
+        if system is self._risk_system:
+            return json.dumps({
+                "risks": [{"risk": "(연습 모드) 투자 후 현금이 남지 않는다", "evidence_ids": pick[:1], "severity": "high"},
+                          {"risk": "(연습 모드) 없는 근거를 인용한 리스크", "evidence_ids": ["FAKE_ID"], "severity": "low"}],
+                "kill_criteria": [{"metric": "FCF_M", "below": -20, "why": "(연습 모드) 현금 소진이 가속되면 논거가 틀린 것"},
+                                  {"metric": "PRICE", "below": 1000, "why": "(연습 모드) 저널이 못 재는 지표라 걸러져야 함"},
+                                  {"text": "(연습 모드) 핵심 고객 계약 해지", "why": "수요 가정이 무너짐"}],
+                "single_points_of_failure": pick[:1]}, ensure_ascii=False)
         if system is self._judge_system:
             return json.dumps({
                 "bull_claims": [{"claim": "(연습 모드) 성장 논거", "evidence_ids": pick[:1], "verdict": "overreach", "comment": "한 해 수치로 추세를 말함"}],
@@ -120,6 +136,43 @@ class Debate:
             for q in self.unaddressed_red_flags()]
         self.judgement = j
         return j
+
+    def risk(self) -> dict:
+        """Risk manager after the judge: risks tied to evidence and kill criteria the journal can check."""
+        if not self.judgement:
+            raise ValueError("Run judge() before risk().")
+        transcript = [f"--- Round {n} ---\nBULL:\n{r['bull']}\n\nBEAR:\n{json.dumps(r['bear'], ensure_ascii=False)}"
+                      for n, r in enumerate(self.rounds, 1)]
+        msg = [{"role": "user", "content": "DEBATE TRANSCRIPT:\n\n" + "\n\n".join(transcript)
+                + "\n\nJUDGE:\n" + json.dumps(self.judgement, ensure_ascii=False)}]
+        raw = parse_json(self._call(self._risk_system, msg))
+        out = {"risks": [], "kill_criteria": [], "rejected": [],
+               "single_points_of_failure": [i for i in raw.get("single_points_of_failure") or [] if i in self.evidence]}
+        for x in raw.get("risks") or []:
+            ids = x.get("evidence_ids") or []
+            (out["risks"] if ids and all(i in self.evidence for i in ids) else out["rejected"]).append(x)
+        for c in raw.get("kill_criteria") or []:
+            out["kill_criteria" if _valid_kill(c) else "rejected"].append(c)
+        self.risk_review = out
+        return out
+
+    def risk_md(self) -> str:
+        rv = self.risk_review or {}
+        if not rv:
+            return ""
+        sev = {"high": "🔴", "medium": "🟡", "low": "⚪"}
+        L = ["## 리스크 관리자 검토", "", "### 리스크"]
+        L += [f"- {sev.get(x.get('severity'), '⚪')} {x.get('risk', '')} (근거: {', '.join(x['evidence_ids'])})" for x in rv["risks"]]
+        L += ["", "### 틀리면 팔 조건 (논거 파일 초안에 들어감)"]
+        for c in rv["kill_criteria"]:
+            cond = c["text"] if "text" in c else f"{c['metric']} {'<' if 'below' in c else '>'} {c.get('below', c.get('above'))}"
+            L.append(f"- {cond}: {c.get('why', '')}")
+        if rv["single_points_of_failure"]:
+            L += ["", "**무너지면 논거 전체가 무너지는 근거:** " + ", ".join(f"`{i}`" for i in rv["single_points_of_failure"])]
+        if rv["rejected"]:
+            L += ["", f"*근거 id가 틀렸거나 저널이 확인할 수 없어서 걸러진 항목 {len(rv['rejected'])}개:*"]
+            L += [f"- ~~{x.get('risk') or x.get('text') or x.get('metric')}~~" for x in rv["rejected"]]
+        return "\n".join(L)
 
     def cited_ids(self) -> set[str]:
         """Evidence ids actually used in the debate: your pitches plus the BEAR rebuttals that survived the check."""
@@ -243,6 +296,8 @@ class Debate:
         L += ["## 토론", ""] + [self.round_md(r, n) for n, r in enumerate(self.rounds, 1)]
         if self.judgement:
             L += [self.judge_md(), ""]
+        if self.risk_review:
+            L += [self.risk_md(), ""]
         if self.rounds:
             L += [self.argument_map_md()]
         if view_after:
@@ -257,6 +312,18 @@ class Debate:
         (out / f"{stem}.md").write_text(self.to_markdown(view_before, view_after), encoding="utf-8")
         (out / f"{stem}.json").write_text(json.dumps(
             {"company": self.company, "ticker": self.ticker, "dry_run": self.dry_run, "rounds": self.rounds,
-             "judgement": self.judgement, "view_before": view_before, "view_after": view_after},
+             "judgement": self.judgement, "risk": self.risk_review, "view_before": view_before, "view_after": view_after},
             ensure_ascii=False, indent=1), encoding="utf-8")
         return out / f"{stem}.md"
+
+
+def _valid_kill(c) -> bool:
+    """Same shape journal.load_theses accepts: {'text': ...} or a known metric with one numeric below/above."""
+    if not isinstance(c, dict):
+        return False
+    if c.get("text"):
+        return True
+    ops = [op for op in ("below", "above") if op in c]
+    v = c[ops[0]] if len(ops) == 1 else None
+    return (c.get("metric") in fin.METRICS and isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v))
