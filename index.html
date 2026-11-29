@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>투자 리서치 일지</title>
+<meta name="description" content="재무제표, AI 반대 논거 토론, 리스크 검토를 거친 매매 기록과 크레딧 모의 북, 매크로 콜 채점.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column with ledger-like tables, a research desk's blotter rather than a landing page */
+:root { --bg:#f6f7f5; --panel:#ffffff; --fg:#1b1f1d; --muted:#5d6661; --line:#dde2de; --accent:#1f5f4a;
+  --up:#b3261e; --down:#1d4fa8; --good:#1f7a4d; --bad:#b3261e; --warn:#9a6700;
+  --sans:"IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace; }
+@media (prefers-color-scheme: dark) { :root { --bg:#121614; --panel:#1a1f1c; --fg:#e6ebe7; --muted:#9aa59f; --line:#2c3430;
+  --accent:#7cc4a6; --up:#ff8a80; --down:#8ab4ff; --good:#6fd3a0; --bad:#ff8a80; --warn:#f0c060; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.65 var(--sans); }
+.wrap { max-width:960px; margin:0 auto; padding-block:48px 64px; padding-left:max(16px, env(safe-area-inset-left));
+  padding-right:max(16px, env(safe-area-inset-right)); display:grid; gap:48px; }
+h1 { font-size:clamp(28px, 5vw, 40px); line-height:1.2; margin:0 0 8px; font-weight:600; letter-spacing:-0.01em; text-wrap:balance; }
+h2 { font-size:20px; margin:0 0 4px; font-weight:600; }
+h3 { font-size:17px; margin:0; font-weight:600; }
+h4 { font-size:12px; margin:12px 0 4px; color:var(--muted); font-weight:500; letter-spacing:0.06em; }
+.lede { color:var(--muted); max-width:62ch; margin:0; }
+.kicker { font:500 12px var(--mono); color:var(--accent); letter-spacing:0.08em; text-transform:uppercase; margin-bottom:12px; }
+.flow { display:flex; flex-wrap:wrap; gap:6px 4px; margin-top:16px; font:13px var(--mono); color:var(--muted); }
+.flow span { border:1px solid var(--line); padding:2px 8px; border-radius:4px; background:var(--panel); }
+.flow i { font-style:normal; }
+.note { color:var(--muted); font-size:13px; margin:0 0 16px; max-width:70ch; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:20px; min-width:0; }
+.card header { display:grid; gap:2px; }
+.tk, code, .since { font-family:var(--mono); font-size:12px; color:var(--muted); font-weight:400; }
+.ret { display:grid; margin:12px 0; }
+.ret b { font:500 32px var(--mono); font-variant-numeric:tabular-nums; }
+.ret span { font-size:13px; color:var(--muted); }
+.up { color:var(--up); } .down { color:var(--down); }
+.thesis { font-size:14px; margin:0; }
+.kills { list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:13px; }
+.kills small { display:block; color:var(--muted); font-family:var(--mono); font-size:12px; }
+.pill { display:inline-block; font-size:12px; padding:0 8px; border-radius:999px; border:1px solid currentColor; white-space:nowrap; margin-right:4px; }
+.pill.good { color:var(--good); } .pill.bad { color:var(--bad); } .pill.warn { color:var(--warn); } .pill.muted { color:var(--muted); }
+.scroll { overflow-x:auto; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--muted); font-weight:500; font-size:12px; white-space:nowrap; }
+tr:last-child td { border-bottom:0; }
+td { font-variant-numeric:tabular-nums; }
+.bsum { font:13px var(--mono); margin:0 0 12px; }
+.empty { color:var(--muted); font-size:13px; }
+footer { color:var(--muted); font-size:12px; border-top:1px solid var(--line); padding-top:16px; }
+</style></head>
+<body><main class="wrap">
+<header>
+  <div class="kicker">Research journal · 2026-11-27 기준</div>
+  <h1>투자 리서치 일지</h1>
+  <p class="lede">숫자로 질문을 만들고, AI 반대 논거와 토론하고, 리스크를 점검한 뒤에 매매한다. 모든 포지션에는 틀리면 판다는 조건이 붙어 있고, 코드가 최신 재무 지표로 판정한다. 채권은 크레딧 모의 북과 매크로 예상 채점으로 연습한다.</p>
+  <div class="flow"><span>재무제표</span><i>→</i><span>숫자가 던지는 질문</span><i>→</i><span>BULL vs AI BEAR 토론</span><i>→</i><span>독립 심판</span><i>→</i><span>리스크 관리자</span><i>→</i><span>논거와 팔 조건</span><i>→</i><span>주문과 기록</span></div>
+</header>
+<section id="equity"><h2>주식 포지션</h2>
+  <p class="note">수익률은 평균 매입가 대비 %, 코스피는 편입일부터 같은 기간. 수량·가격·금액은 공개하지 않는다.</p>
+  <div class="cards"><article class="card">
+  <header><h3>SK hynix <span class="tk">000660.KS</span></h3>
+  <span class="since">2026-10-13 편입 · 보유</span></header>
+  <div class="ret"><b class="down">-23.1%</b>
+  <span>같은 기간 코스피 -18.6% · 초과 -4.6%p</span></div>
+  <p class="thesis">(초안) SK하이닉스 보유. HBM 사이클이 이어지는 동안 보유한다는 관점. 토론에서 나온 BEAR 반박과 리스크 관리자의 팔 조건을 확인한 뒤 내 말로 고쳐 쓸 것.</p>
+  <h4>틀리면 팔 조건</h4><ul class="kills"><li><span class="pill good">괜찮음</span> 매출총이익률 &lt; 35%<small>매출총이익률 FY2025(12): 60.4%</small></li><li><span class="pill good">괜찮음</span> FCF 마진 &lt; 0%<small>FCF 마진 FY2025(12): 25.5%</small></li><li><span class="pill good">괜찮음</span> 재고일수(기말 재고/매출원가) &gt; 150일<small>재고일수(기말 재고/매출원가) FY2025(12): 136일</small></li><li><span class="pill muted">직접 확인</span> 분기 실적·공시에서 HBM 판매단가 하락이나 장기공급계약의 물량 축소·가격 재협상이 확인되는 경우입니다. 회사가 제품별 마진을 공개해 이익률 상승의 주된 원인이 HBM 구성이 아닌 범용 메모리 가격이나 재고평가 환입으로 드러나는 경우도 포함합니다.<small></small></li></ul>
+</article><article class="card">
+  <header><h3>Samsung Electronics <span class="tk">005930.KS</span></h3>
+  <span class="since">2026-10-13 편입 · 보유</span></header>
+  <div class="ret"><b class="down">-22.6%</b>
+  <span>같은 기간 코스피 -18.6% · 초과 -4.1%p</span></div>
+  <p class="thesis">(초안) 삼성전자 보유. 메모리 회복의 후발 수혜를 기대하는 관점. 토론에서 나온 BEAR 반박과 리스크 관리자의 팔 조건을 확인한 뒤 내 말로 고쳐 쓸 것.</p>
+  <h4>틀리면 팔 조건</h4><ul class="kills"><li><span class="pill good">괜찮음</span> 영업이익률 &lt; 10%<small>영업이익률 FY2025(12): 13.1%</small></li><li><span class="pill good">괜찮음</span> FCF 마진 &lt; 3%<small>FCF 마진 FY2025(12): 9.9%</small></li><li><span class="pill good">괜찮음</span> 재고일수(기말 재고/매출원가) &gt; 104일<small>재고일수(기말 재고/매출원가) FY2025(12): 95일</small></li><li><span class="pill muted">직접 확인</span> 사업보고서 &#x27;주식의 총수 등&#x27;과 자기주식 공시로 확인한 결과 FY2025 발행주식수 +11.6%가 실제 신주 발행이고, 희석 이후 주당 FCF 또는 EPS가 FY2024보다 늘지 않은 경우<small></small></li></ul>
+</article></div></section>
+<section id="risk"><h2>리스크 관리자 검토</h2>
+  <p class="note">토론 뒤 별도의 AI 리스크 관리자가 근거 id를 달아 낸 리스크. 근거 id가 틀린 항목은 코드가 걸러낸다.</p>
+  <div class="scroll"><table><thead><tr><th>종목</th><th>심각도</th><th>리스크</th><th>근거</th></tr></thead><tbody><tr><td>000660.KS</td><td><span class="pill bad">높음</span></td><td>메모리 다운사이클이 오면 고정비(감가상각비)의 하방 레버리지로 이익이 급격히 무너질 수 있습니다. FY2023에는 매출이 -26.6% 줄자 매출총이익률이 -1.6%, 영업이익률이 -23.6%까지 떨어졌습니다. 같은 해 EBITDA 마진은 10.6%로 플러스였는데도 감가상각비/매출이 41.7%까지 올라 영업적자가 났습니다. FY2025의 매출총이익률 60.4%와 영업이익률 48.6%는 4개년 중 최고치일 뿐이며, 지속성을 보여주는 증거는 없습니다.</td><td><code>REV_G_FY2023, GM_FY2023, OPM_FY2023, EBITDA_M_FY2023, DA_REV_FY2023, GM_FY2025, OPM_FY2025</code></td></tr><tr><td>000660.KS</td><td><span class="pill bad">높음</span></td><td>호황기에 증설을 키우고 있습니다. 설비투자/감가상각비가 FY2025에 2.05x로 4개년 중 가장 높습니다. 이 설비가 가동되는 시점에 가격이나 물량이 꺾이면, 늘어난 감가상각비가 줄어든 매출에 그대로 얹힙니다. FCF 마진은 FY2022 -11.1%, FY2023 -13.7%로 이미 적자를 낸 적이 있습니다. FY2025의 25.5%를 구조적 현금창출력으로 볼 근거는 아직 부족합니다.</td><td><code>CAPEX_DA_FY2025, CAPEX_REV_FY2025, FCF_M_FY2022, FCF_M_FY2023, FCF_M_FY2025, DA_REV_FY2025</code></td></tr><tr><td>000660.KS</td><td><span class="pill bad">높음</span></td><td>이익률 상승이 HBM 등 고부가 제품 덕분이라는 핵심 가설은 검증되지 않았습니다. 판매단가 상승, 범용 DRAM 가격 회복, 감가상각비 레버리지, 재고평가손실 환입으로도 똑같이 설명할 수 있습니다. 제품 구성 효과가 아니라 가격 사이클 효과로 밝혀지면, 투자 논거의 &#x27;구조적 개선&#x27; 부분이 사라집니다.</td><td><code>GM_FY2024, GM_FY2025, EBITDA_M_FY2025, DA_REV_FY2024, DA_REV_FY2025</code></td></tr><tr><td>000660.KS</td><td><span class="pill warn">중간</span></td><td>재고일수는 줄었지만, 역산한 기말 재고 금액은 약 13.3조에서 약 14.3조로 늘었습니다. 일수가 준 것은 분모인 매출원가가 커졌기 때문입니다. 136일은 여전히 4개월이 넘는 수준이고, 고객·유통 재고는 이 지표로 알 수 없습니다. 수요가 둔화하면 재고평가손실과 가동률 조정이 FY2023처럼 동시에 나타날 수 있습니다.</td><td><code>INV_DAYS_FY2024, INV_DAYS_FY2025, INV_DAYS_FY2022, REV_FY2025</code></td></tr><tr><td>000660.KS</td><td><span class="pill muted">낮음</span></td><td>이익의 현금 전환이 약해지고 있고, 희석도 생겼습니다. 영업현금흐름/순이익이 1.51x에서 1.24x로 낮아졌고, 발행주식수가 FY2025에 1.8% 늘었습니다. 늘어난 사유는 아직 확인되지 않았습니다. 순현금(순차입금/EBITDA -0.16x)과 이자보상배율 51.11x로 재무 완충력은 충분하지만, 추세가 계속되면 주당 가치가 잠식됩니다.</td><td><code>CFO_NI_FY2024, CFO_NI_FY2025, SHARE_G_FY2025, NET_DEBT_EBITDA_FY2025, INT_COVER_FY2025</code></td></tr><tr><td>005930.KS</td><td><span class="pill bad">높음</span></td><td>현재 마진이 사이클 정상치가 아니라 고점일 수 있습니다. FY2025 영업이익률 13.1%는 4년 산술평균 약 10.2%보다 높고, FY2023에는 2.5%까지 떨어졌습니다. 메모리 업황이 꺾이면 1년 만에 이익이 급감한 전례가 있어, 회복 논지 전체가 사이클 반등에 기대고 있습니다.</td><td><code>OPM_FY2022, OPM_FY2023, OPM_FY2024, OPM_FY2025, REV_G_FY2023</code></td></tr><tr><td>005930.KS</td><td><span class="pill bad">높음</span></td><td>FY2025 발행주식수 +11.6%의 원인이 확인되지 않았습니다. 실제 증자라면 ROE, FCF, 순현금 개선이 주당 기준으로는 상당 부분 상쇄됩니다. 산출 오류라면 데이터 신뢰성 자체를 다시 점검해야 합니다. 어느 쪽이든 주당 가치 판단의 전제가 흔들립니다.</td><td><code>SHARE_G_FY2025, SHARE_G_FY2024, ROE_FY2025</code></td></tr><tr><td>005930.KS</td><td><span class="pill warn">중간</span></td><td>FY2024 매출총이익률 반등(+7.7%p)의 질이 검증되지 않았습니다. FY2023 재고평가손실의 환입 같은 일회성 요인이 섞였다면 회복 기울기가 과대평가된 것입니다. 같은 기간 재고일수는 104일에서 101일로 3일 줄어드는 데 그쳤습니다.</td><td><code>GM_FY2023, GM_FY2024, INV_DAYS_FY2023, INV_DAYS_FY2024</code></td></tr><tr><td>005930.KS</td><td><span class="pill warn">중간</span></td><td>FCF 개선의 절반가량은 설비투자 강도 하락(23.4%→15.6%)에서 나왔습니다. 설비투자/감가상각비가 1.11x로 내려와 있어, 경쟁력 유지를 위해 투자를 다시 늘려야 하면 FCF 마진 9.9%는 유지되기 어렵습니다. 유형자산 회전율 1.55x도 아직 FY2022의 1.80x를 밑돕니다.</td><td><code>CAPEX_REV_FY2023, CAPEX_REV_FY2025, CAPEX_DA_FY2025, FCF_M_FY2025, PPE_TURN_FY2022, PPE_TURN_FY2025</code></td></tr><tr><td>005930.KS</td><td><span class="pill warn">중간</span></td><td>매출총이익률은 FY2022보다 높은데(39.4% 대 37.1%) 영업이익률은 더 낮습니다(13.1% 대 14.4%). 판관비·R&amp;D 부담이 커졌을 가능성이 있고, 이 갭이 고착되면 ROIC 9.4%, ROE 10.8% 수준에서 수익성 개선이 멈출 수 있습니다. 하이닉스 대비 캐치업 논거는 증거로 뒷받침되지 않습니다.</td><td><code>GM_FY2022, GM_FY2025, OPM_FY2022, OPM_FY2025, ROIC_FY2025, ROE_FY2025</code></td></tr></tbody></table></div></section>
+<section id="macro"><h2>채권 매크로 스냅샷</h2>
+  <p class="note">한국은행 ECOS 시장금리. 스프레드·기울기는 bp, 변화는 모두 bp. 국고 3년 − 기준금리는 시장이 추가 인상·인하를 얼마나 반영했는지.</p>
+  <div class="scroll"><table><thead><tr><th>지표</th><th>수준</th><th>1주</th><th>1개월</th><th>3개월</th></tr></thead><tbody><tr><td>기준금리</td><td>3.250%</td><td>+25.0bp</td><td>+25.0bp</td><td>+25.0bp</td></tr><tr><td>CD 91일</td><td>3.400%</td><td>+1.0bp</td><td>+13.0bp</td><td>+27.0bp</td></tr><tr><td>국고 3년</td><td>3.685%</td><td>+4.3bp</td><td>-11.4bp</td><td>-10.3bp</td></tr><tr><td>국고 10년</td><td>3.832%</td><td>-2.5bp</td><td>-27.6bp</td><td>-45.2bp</td></tr><tr><td>회사채 AA- 3년</td><td>4.340%</td><td>+1.1bp</td><td>-14.1bp</td><td>-13.6bp</td></tr><tr><td>회사채 BBB- 3년</td><td>10.180%</td><td>+1.7bp</td><td>-12.0bp</td><td>-10.5bp</td></tr><tr><td>AA- 스프레드</td><td>65.5bp</td><td>-3.2bp</td><td>-2.7bp</td><td>-3.3bp</td></tr><tr><td>BBB- 스프레드</td><td>649.5bp</td><td>-2.6bp</td><td>-0.6bp</td><td>-0.2bp</td></tr><tr><td>10년-3년 기울기</td><td>14.7bp</td><td>-6.8bp</td><td>-16.2bp</td><td>-34.9bp</td></tr><tr><td>국고 3년-기준금리</td><td>43.5bp</td><td>-20.7bp</td><td>-36.4bp</td><td>-35.3bp</td></tr></tbody></table></div></section>
+<section id="book"><h2>크레딧 모의 북</h2>
+  <p class="note">실제 매수 없는 연습용 회사채 북. 등급 커브(회사채 3년 AA-·BBB-) 변동으로 평가하고 듀레이션·DV01·캐리를 계산한다.</p>
+  <p class='bsum'>액면 220억 · 가중 YTM 4.81% · 수정듀레이션 2.10 · DV01 4.61백만원/bp · 편입 후 0.0%</p><div class="scroll"><table><thead><tr><th>종목</th><th>액면(억)</th><th>YTM</th><th>편입 후</th><th>잔존(년)</th><th>듀레이션</th><th>수익률</th><th>팔 조건</th></tr></thead><tbody><tr><td>(예시) AA- 회사채 3년</td><td>100</td><td>4.34%</td><td>0.0bp</td><td>3.0</td><td>2.8</td><td>0.0%</td><td>ok: AA_SPREAD &gt; 90bp / ok: KTB3_BASE &lt; 0bp</td></tr><tr><td>(예시) AA- 회사채 1.5년 (짧은 만기)</td><td>100</td><td>4.20%</td><td>0.0bp</td><td>1.5</td><td>1.45</td><td>0.0%</td><td>manual: 다음 금통위에서 인상 사이클 종료 신호가 나오면 짧은 만기를 줄이고 듀레이션을 늘린다</td></tr><tr><td>(예시) BBB- 회사채 2년</td><td>20</td><td>10.18%</td><td>0.0bp</td><td>2.0</td><td>1.8</td><td>0.0%</td><td>ok: BBB_SPREAD &gt; 700bp / manual: 발행사 등급 하향 또는 부정적 검토 등록</td></tr></tbody></table></div></section>
+<section id="calls"><h2>매크로 콜 채점</h2>
+  <p class="note">금통위 같은 이벤트 전에 방향과 이유를 적고, 이벤트 뒤 ECOS 실제 값으로 채점한다. 지금까지 0/0 적중, 대기 0.</p>
+  <p class="empty">첫 콜은 2027년 1월 금통위 전에 적는다.</p></section>
+<footer>투자 권유가 아닌 개인 학습 기록입니다. 데이터: 한국투자증권 체결(비율만), Yahoo Finance, 한국은행 ECOS. 생성 2026-11-29.</footer>
+</main></body></html>
