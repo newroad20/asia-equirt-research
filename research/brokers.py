@@ -1,7 +1,8 @@
 """Pull executed trades from broker APIs into journal/trades.csv. Read-only by construction.
 
 Supported (checked against the brokers' own documentation, 2026-11):
-  한국투자증권 KIS Developers  국내 체결  /uapi/domestic-stock/v1/trading/inquire-daily-ccld
+  한국투자증권 KIS Developers  국내 시세  일별 종가·지수(기간별시세), 현재가(PER·PBR·EPS·BPS), 시가총액 상위
+                               국내 체결  /uapi/domestic-stock/v1/trading/inquire-daily-ccld
                                          TTTC0081R (3개월 이내), CTSC9215R (3개월 이전)
                                해외 체결  /uapi/overseas-stock/v1/trading/inquire-ccnl  TTTS3035R
                                          (일본·홍콩·중국·미국. 대만은 KIS 해외주식에 없음)
@@ -35,7 +36,12 @@ KIS_HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "demo": "https:
 KIS_ALLOWED = {
     "/uapi/domestic-stock/v1/trading/inquire-daily-ccld": {"TTTC0081R", "CTSC9215R", "VTTC0081R", "VTSC9215R"},
     "/uapi/overseas-stock/v1/trading/inquire-ccnl": {"TTTS3035R", "VTTS3035R"},
+    "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice": {"FHKST03010100"},   # 국내주식 기간별시세
+    "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice": {"FHKUP03500100"},  # 국내업종 기간별시세
+    "/uapi/domestic-stock/v1/quotations/inquire-price": {"FHKST01010100"},                  # 주식현재가 (PER·PBR·EPS·BPS)
+    "/uapi/domestic-stock/v1/ranking/market-cap": {"FHPST01740000"},                        # 시가총액 상위
 }
+KIS_INDEX = {"^KS11": "0001", "^KQ11": "1001"}  # Yahoo index ticker -> KIS 업종코드
 KIWOOM_HOSTS = {"real": "https://api.kiwoom.com", "demo": "https://mockapi.kiwoom.com"}
 KIWOOM_ALLOWED = {"/api/dostk/acnt": {"kt00015"}}
 
@@ -155,26 +161,61 @@ class KIS:
             _save_token(name, self._token, datetime.strptime(d["access_token_token_expired"], "%Y-%m-%d %H:%M:%S"))
         return self._token
 
-    def _get(self, path: str, tr_id: str, params: dict, fk: str, nk: str) -> list[dict]:
+    def _get(self, path: str, tr_id: str, params: dict, fk: str | None = None, nk: str | None = None,
+             out: str | None = None) -> list[dict]:
         if tr_id not in KIS_ALLOWED.get(path, set()):
             raise BrokerError(f"blocked: {path} {tr_id} is not an allowed inquiry")
         if self.env == "demo" and tr_id[0] in "TJC":
             tr_id = "V" + tr_id[1:]
-        rows, cont, keys = [], "", {fk: "", nk: ""}
+        rows, cont, keys = [], "", ({fk: "", nk: ""} if fk else {})
         for _ in range(200):  # page limit: a runaway loop must end
             headers = {"content-type": "application/json; charset=utf-8", "authorization": f"Bearer {self.token()}",
                        "appkey": self.key, "appsecret": self.secret, "tr_id": tr_id, "custtype": "P", "tr_cont": cont}
-            # shortcut: fixed pause before every call (not just between pages); new keys get a low per-second cap
-            time.sleep(1.1)
-            r = self.http.get(f"{self.host}{path}", headers=headers, params={**params, **keys})
-            d = r.json() if r.content else {}
+            # new keys get a low per-second cap: pause before every call, and back off when KIS says too many (EGW00201)
+            for wait in (0.5, 1.5, 3, 6, 12):
+                time.sleep(wait)
+                r = self.http.get(f"{self.host}{path}", headers=headers, params={**params, **keys})
+                d = r.json() if r.content else {}
+                if d.get("msg_cd") != "EGW00201":
+                    break
             if r.status_code != 200 or d.get("rt_cd") != "0":
                 raise BrokerError(f"KIS {tr_id}: {d.get('msg_cd', r.status_code)} {d.get('msg1', '')}".strip())
-            rows += d.get("output1") or d.get("output") or []
+            got = (d.get(out) if out else d.get("output1") or d.get("output")) or []
+            rows += [got] if isinstance(got, dict) else got
             if r.headers.get("tr_cont") not in ("M", "F"):
                 return rows
             cont, keys = "N", {fk: d.get(fk.lower(), ""), nk: d.get(nk.lower(), "")}
         raise BrokerError(f"KIS {tr_id}: too many pages")
+
+    def closes(self, ticker: str, start: date, end: date | None = None) -> pd.Series:
+        """Daily closes (split-adjusted) for a KRX stock like 005930.KS or an index (^KS11, ^KQ11)."""
+        idx = KIS_INDEX.get(ticker)
+        q = "/uapi/domestic-stock/v1/quotations/"
+        path, tr, mkt, code, col = ((q + "inquire-daily-indexchartprice", "FHKUP03500100", "U", idx, "bstp_nmix_prpr") if idx
+                                    else (q + "inquire-daily-itemchartprice", "FHKST03010100", "J", ticker.split(".")[0], "stck_clpr"))
+        out, e = {}, end or date.today()
+        span = 70 if idx else 130  # rows per call: index chart caps at 50, stock chart at 100
+        while e >= start:
+            s = max(start, e - timedelta(days=span))
+            for x in self._get(path, tr, {"FID_COND_MRKT_DIV_CODE": mkt, "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": f"{s:%Y%m%d}",
+                                          "FID_INPUT_DATE_2": f"{e:%Y%m%d}", "FID_PERIOD_DIV_CODE": "D", "FID_ORG_ADJ_PRC": "0"}, out="output2"):
+                if x.get("stck_bsop_date") and _num(x.get(col)) > 0:
+                    out[x["stck_bsop_date"]] = _num(x[col])
+            e = s - timedelta(days=1)
+        sr = pd.Series(out, name=ticker, dtype=float)
+        sr.index = pd.to_datetime(sr.index, format="%Y%m%d")
+        return sr.sort_index()
+
+    def quote(self, code: str) -> dict:
+        return self._get("/uapi/domestic-stock/v1/quotations/inquire-price", "FHKST01010100",
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}, out="output")[0]
+
+    def top_market_cap(self, market: str = "0001") -> list[dict]:
+        """Top 30 by market cap. market: 0001 KOSPI, 1001 KOSDAQ."""
+        return self._get("/uapi/domestic-stock/v1/ranking/market-cap", "FHPST01740000", {
+            "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20174", "fid_div_cls_code": "0", "fid_input_iscd": market,
+            "fid_trgt_cls_code": "0", "fid_trgt_exls_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "",
+            "fid_vol_cnt": ""}, out="output")
 
     def domestic(self, start: date, end: date) -> list[dict]:
         boundary = date.today() - timedelta(days=89)  # TTTC0081R: last 3 months, CTSC9215R: older
@@ -271,6 +312,36 @@ class Kiwoom:
             cont, nxt = "Y", r.headers.get("next-key", "")
             time.sleep(1.1)  # kt00015: 1 call per second
         raise BrokerError(f"Kiwoom {api_id}: too many pages")
+
+    def closes(self, ticker: str, start: date, end: date | None = None) -> pd.Series:
+        """Daily closes (split-adjusted) for a KRX stock like 005930.KS or an index (^KS11, ^KQ11)."""
+        idx = KIS_INDEX.get(ticker)
+        q = "/uapi/domestic-stock/v1/quotations/"
+        path, tr, mkt, code, col = ((q + "inquire-daily-indexchartprice", "FHKUP03500100", "U", idx, "bstp_nmix_prpr") if idx
+                                    else (q + "inquire-daily-itemchartprice", "FHKST03010100", "J", ticker.split(".")[0], "stck_clpr"))
+        out, e = {}, end or date.today()
+        span = 70 if idx else 130  # rows per call: index chart caps at 50, stock chart at 100
+        while e >= start:
+            s = max(start, e - timedelta(days=span))
+            for x in self._get(path, tr, {"FID_COND_MRKT_DIV_CODE": mkt, "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": f"{s:%Y%m%d}",
+                                          "FID_INPUT_DATE_2": f"{e:%Y%m%d}", "FID_PERIOD_DIV_CODE": "D", "FID_ORG_ADJ_PRC": "0"}, out="output2"):
+                if x.get("stck_bsop_date") and _num(x.get(col)) > 0:
+                    out[x["stck_bsop_date"]] = _num(x[col])
+            e = s - timedelta(days=1)
+        sr = pd.Series(out, name=ticker, dtype=float)
+        sr.index = pd.to_datetime(sr.index, format="%Y%m%d")
+        return sr.sort_index()
+
+    def quote(self, code: str) -> dict:
+        return self._get("/uapi/domestic-stock/v1/quotations/inquire-price", "FHKST01010100",
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}, out="output")[0]
+
+    def top_market_cap(self, market: str = "0001") -> list[dict]:
+        """Top 30 by market cap. market: 0001 KOSPI, 1001 KOSDAQ."""
+        return self._get("/uapi/domestic-stock/v1/ranking/market-cap", "FHPST01740000", {
+            "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20174", "fid_div_cls_code": "0", "fid_input_iscd": market,
+            "fid_trgt_cls_code": "0", "fid_trgt_exls_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "",
+            "fid_vol_cnt": ""}, out="output")
 
     def domestic(self, start: date, end: date) -> list[dict]:
         out = []

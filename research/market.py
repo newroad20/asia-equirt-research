@@ -1,6 +1,7 @@
 """Market overview: price performance vs the home index, valuation snapshot, recent headlines.
 
-Source: Yahoo Finance (yfinance). Results are cached per day under data/cache/market/<date>/ so a
+Source: Korean stocks and KOSPI/KOSDAQ come from 한국투자증권 (KIS) when its keys are in .env;
+everything else (and Korea as a fallback) from Yahoo Finance (yfinance). Results are cached per day under data/cache/market/<date>/ so a
 notebook re-run on the same day shows the same numbers. Valuation fields on Yahoo can be stale or
 computed on a different basis than the company's filings; treat them as a screen, not as inputs.
 """
@@ -53,18 +54,53 @@ def prices(tickers: list[str], period: str = "2y", refresh: bool = False) -> pd.
         cached = pd.read_csv(f, index_col=0, parse_dates=True)
         if set(wanted) <= set(cached.columns):
             return cached[wanted]
-    import yfinance as yf
-    from .net import yf_session
+    frames, kr = [], [t for t in wanted if _is_krx(t)]
+    if kr:
+        kis_px = _kis_prices(kr, period)
+        frames.append(kis_px)
+        kr = list(kis_px.columns)
+    rest = [t for t in wanted if t not in kr]
+    if rest:
+        import yfinance as yf
+        from .net import yf_session
 
-    # threads=False: parallel downloads can lock yfinance's local cache database
-    px = yf.download(wanted, period=period, session=yf_session(), progress=False,
-                     auto_adjust=True, threads=False)["Close"]
-    px = px.reindex(columns=wanted)
+        # threads=False: parallel downloads can lock yfinance's local cache database
+        frames.append(yf.download(rest, period=period, session=yf_session(), progress=False,
+                                  auto_adjust=True, threads=False)["Close"])
+    px = pd.concat(frames, axis=1).sort_index().reindex(columns=wanted)
     missing = [t for t in wanted if px[t].dropna().empty]
     if missing:
         print("가격을 받지 못한 종목:", missing)
     px.to_csv(f)
     return px
+
+
+PERIOD_DAYS = {"1mo": 31, "3mo": 92, "6mo": 183, "1y": 366, "2y": 731, "5y": 1827, "max": 3653}
+
+
+def _is_krx(t: str) -> bool:
+    return t.endswith((".KS", ".KQ")) or t in ("^KS11", "^KQ11")
+
+
+def _kis_prices(tickers: list[str], period: str) -> pd.DataFrame:
+    """Korean closes from KIS. Tickers it can't serve (no keys, API error) are left out for Yahoo to fill."""
+    from datetime import timedelta
+    from . import brokers as br
+
+    try:
+        kis = br.KIS.from_env()
+    except br.BrokerError as e:
+        print("한투 설정 오류, Yahoo로 대신:", e)
+        kis = None
+    if not kis:
+        return pd.DataFrame()
+    start, cols = date.today() - timedelta(days=PERIOD_DAYS.get(period, 731)), {}
+    for t in tickers:
+        try:
+            cols[t] = kis.closes(t, start)
+        except br.BrokerError as e:
+            print(f"한투에서 {t} 가격을 받지 못해 Yahoo로 대신:", e)
+    return pd.DataFrame(cols)
 
 
 def _ret(s: pd.Series, start) -> float:

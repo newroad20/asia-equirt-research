@@ -138,3 +138,43 @@ def test_errors_and_missing_config(monkeypatch):
     monkeypatch.setattr(br, "_env", lambda: None)
     with pytest.raises(br.BrokerError, match=".env"):
         br.sync("2025-01-01")
+
+
+def test_kis_closes_walks_back_in_windows_for_stocks_and_indices():
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append(req)
+        if req.url.path == "/oauth2/tokenP":
+            return httpx.Response(200, json={"access_token": "tok", "access_token_token_expired": "2099-01-01 00:00:00"})
+        p = dict(req.url.params)
+        col = "bstp_nmix_prpr" if req.url.path.endswith("indexchartprice") else "stck_clpr"
+        return httpx.Response(200, json={"rt_cd": "0", "output1": {"x": "summary"}, "output2": [
+            {"stck_bsop_date": p["FID_INPUT_DATE_2"], col: "100"}, {"stck_bsop_date": p["FID_INPUT_DATE_1"], col: "90"}, {}]})
+
+    kis = br.KIS("k", "s", "12345678-01", transport=httpx.MockTransport(handler))
+    s = kis.closes("005930.KS", date(2026, 1, 1), date(2026, 11, 30))
+    calls = [r for r in seen if "quotations" in r.url.path]
+    assert len(calls) == 3 and s.index.is_monotonic_increasing and s.iloc[-1] == 100            # 334 days -> 3 windows
+    assert dict(calls[0].url.params)["FID_INPUT_ISCD"] == "005930" and calls[0].headers["tr_id"] == "FHKST03010100"
+    seen.clear()
+    kis.closes("^KQ11", date(2026, 9, 1), date(2026, 11, 30))
+    qs = [r for r in seen if "quotations" in r.url.path]
+    q = qs[0]
+    assert len(qs) == 2                                                                       # 90 days, 70-day index windows
+    assert q.headers["tr_id"] == "FHKUP03500100" and dict(q.url.params)["FID_INPUT_ISCD"] == "1001"
+
+
+def test_kis_backs_off_and_retries_when_rate_limited():
+    hits = []
+
+    def handler(req: httpx.Request):
+        if req.url.path == "/oauth2/tokenP":
+            return httpx.Response(200, json={"access_token": "tok", "access_token_token_expired": "2099-01-01 00:00:00"})
+        hits.append(req)
+        if len(hits) == 1:
+            return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00201", "msg1": "초당 거래건수를 초과하였습니다."})
+        return httpx.Response(200, json={"rt_cd": "0", "output2": [{"stck_bsop_date": "20261130", "stck_clpr": "100"}]})
+
+    kis = br.KIS("k", "s", "12345678-01", transport=httpx.MockTransport(handler))
+    assert kis.closes("005930.KS", date(2026, 11, 20), date(2026, 11, 30)).iloc[-1] == 100 and len(hits) == 2

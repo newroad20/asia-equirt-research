@@ -2,7 +2,7 @@
 
 아시아 상장 기업을 대상으로 **재무제표를 읽고, 숫자가 던지는 질문을 찾고, 시황을 확인하고, 그 근거를 들고 AI PM과 투자 논거·반대 논거를 토론**하는 리서치 하네스입니다. 업종별 기준은 코드가 아니라 **섹터 플레이북(YAML)**에 있어서, 섹터를 가리지 않고 확장할 수 있습니다. 첫 플레이북은 아시아 네오클라우드(GPU 클라우드)입니다.
 
-최종 투자 판단은 사람이 합니다. 이 도구는 근거 정리와 토론 상대 역할만 하며, 추천은 하지 않습니다. 토론의 근거에는 가격·밸류에이션이 들어가지 않습니다(시황 노트북은 사람이 보는 참고 자료).
+최종 투자 판단은 사람이 합니다. 이 도구는 근거 정리와 토론 상대 역할을 하고, 매일 정해진 규칙으로 **매수 검토 후보**를 걸러 줍니다([research/screen.py](research/screen.py)). 후보는 읽어 볼 종목이지 매수 지시가 아닙니다. 토론의 근거에는 가격·밸류에이션이 들어가지 않습니다(시황 노트북은 사람이 보는 참고 자료).
 
 ## 구조
 ```
@@ -63,7 +63,9 @@ jupyter lab notebooks/      # 01 → 02 순서, 03은 아무 때나, 04는 매�
 - 매수는 `journal/theses/<ticker>.yaml` 논거 파일이 있어야 나갑니다.
 - 보낸 주문은 이유와 함께 `data/orders.jsonl`에 기록됩니다(로컬).
 
-**웹 대시보드**: `python tools/export_dashboard.py`가 보유 종목·팔 조건·리스크·주문을 `outputs/dashboard/*.csv`로 내보냅니다(로컬). 이 파일을 비공개 claude.ai 대시보드에 올려서 봅니다.
+**웹 대시보드**: `python tools/export_dashboard.py`가 오늘 장 요약(주식·채권·코인·내 자산 하루 변화), 매수 검토 후보, 보유 종목·팔 조건·리스크·주문을 `outputs/dashboard/*.csv`로 내보냅니다(로컬). 이 파일을 비공개 claude.ai 대시보드에 올려서 봅니다.
+
+**매일 자동 갱신** (맥, 평일 18:30): `tools/daily.sh`가 체결 동기화 → `export_dashboard.py` → Claude로 대시보드 업로드 → 페이지 열기. `~/Library/LaunchAgents/com.newroad20.market-daily.plist`로 실행되고 기록은 `data/daily.log`. 매수 검토 후보는 코스피·코스닥 전체에서 미너비니 추세 템플릿과 그린블랫 마법공식으로 고릅니다([research/screen.py](research/screen.py)).
 
 **공개 포트폴리오 사이트** (%·논거만, 수량·가격·금액 없음): `python tools/build_site.py` → `site/index.html`. `gh-pages` 브랜치에 올리면 https://newroad20.github.io/asia-equirt-research/ 에 반영됩니다. 노출 규칙은 `tests/test_site.py`가 확인합니다.
 [research/orders.py](research/orders.py)
@@ -82,6 +84,7 @@ python run.py --dry-run --company Test --ticker 0000 --dir inputs/demo          
 ```
 
 ## 한계
+- 한국 종목·코스피·코스닥 가격은 `.env`에 한투 키가 있으면 한국투자증권에서 받습니다(없거나 실패하면 Yahoo). 해외 가격, 재무제표, 밸류에이션, 헤드라인은 아직 Yahoo입니다.
 - Yahoo 데이터는 편의용입니다. 재무 숫자는 EDINET(일본)·DART(한국)·MOPS(대만) 원문과 대조해야 하고, 보통 4개년만 제공됩니다. 밸류에이션 값은 기준이 제각각이고 가끔 틀립니다(예: 비정상적인 예상 PER).
 - Yahoo 헤드라인은 종목과 직접 관련 없는 기사도 섞여 있습니다.
 - 근거 id 검증은 "그 id가 존재한다"까지만 보장합니다. 인용한 근거가 주장을 실제로 뒷받침하는지는 심판 단계와 사람이 판단합니다.
